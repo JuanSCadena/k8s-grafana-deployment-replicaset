@@ -1,0 +1,28 @@
+# ReplicaSet "puro": garantiza que siempre existan N Pods iguales.
+# Se usa solo para demostrar el concepto; en producción se usa un Deployment,
+# que crea y administra los ReplicaSets por nosotros.
+apiVersion: apps/v1
+kind: ReplicaSet
+metadata:
+  name: grafana-rs
+  namespace: monitoreo
+  labels:
+    app: grafana-rs
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: grafana-rs
+  template:
+    metadata:
+      labels:
+        app: grafana-rs
+    spec:
+      containers:
+        - name: grafana
+          image: grafana/grafana:13.3.3
+          ports:
+            - containerPort: 3000
+          resources:
+            requests: {cpu: 50m, memory: 96Mi}
+            limits: {cpu: 300m, memory: 256Mi}

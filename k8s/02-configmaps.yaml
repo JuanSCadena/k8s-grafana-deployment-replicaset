@@ -1,0 +1,71 @@
+# Fuente de datos y dashboard que Grafana carga al arrancar (provisioning)
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-datasources
+  namespace: monitoreo
+data:
+  datasources.yaml: |
+    apiVersion: 1
+    datasources:
+      - name: TestData
+        type: grafana-testdata-datasource
+        uid: testdata
+        isDefault: true
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboard-provider
+  namespace: monitoreo
+data:
+  provider.yaml: |
+    apiVersion: 1
+    providers:
+      - name: k8s
+        folder: Kubernetes
+        type: file
+        options:
+          path: /var/lib/grafana/dashboards
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboard-demo
+  namespace: monitoreo
+data:
+  demo.json: |
+    {
+      "uid": "demo-k8s",
+      "title": "Demo - Grafana en Kubernetes",
+      "time": {"from": "now-30m", "to": "now"},
+      "refresh": "10s",
+      "schemaVersion": 39,
+      "panels": [
+        {
+          "type": "stat", "title": "Usuarios conectados",
+          "gridPos": {"h": 6, "w": 8, "x": 0, "y": 0},
+          "datasource": {"type": "grafana-testdata-datasource", "uid": "testdata"},
+          "targets": [{"refId": "A", "scenarioId": "random_walk", "seriesCount": 1, "min": 20, "max": 120}]
+        },
+        {
+          "type": "gauge", "title": "Uso de CPU del clúster (%)",
+          "gridPos": {"h": 6, "w": 8, "x": 8, "y": 0},
+          "datasource": {"type": "grafana-testdata-datasource", "uid": "testdata"},
+          "fieldConfig": {"defaults": {"min": 0, "max": 100, "unit": "percent"}},
+          "targets": [{"refId": "A", "scenarioId": "random_walk", "seriesCount": 1, "min": 10, "max": 90}]
+        },
+        {
+          "type": "stat", "title": "Pods disponibles",
+          "gridPos": {"h": 6, "w": 8, "x": 16, "y": 0},
+          "datasource": {"type": "grafana-testdata-datasource", "uid": "testdata"},
+          "targets": [{"refId": "A", "scenarioId": "csv_metric_values", "stringInput": "3,3,3,3"}]
+        },
+        {
+          "type": "timeseries", "title": "Peticiones por segundo",
+          "gridPos": {"h": 10, "w": 24, "x": 0, "y": 6},
+          "datasource": {"type": "grafana-testdata-datasource", "uid": "testdata"},
+          "targets": [{"refId": "A", "scenarioId": "random_walk", "seriesCount": 3}]
+        }
+      ]
+    }
