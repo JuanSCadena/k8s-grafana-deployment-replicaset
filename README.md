@@ -15,6 +15,8 @@ k8s/
 ├── 02-configmaps.yaml       Fuente de datos y dashboard cargados al arrancar (provisioning)
 ├── 03-deployment.yaml       Deployment de Grafana: 3 réplicas, RollingUpdate, probes, recursos
 └── 04-service.yaml          Service NodePort 30300 con afinidad de sesión
+cambios/
+└── tema-claro.yaml          Parche para demostrar el RollingUpdate (tema claro + change-cause)
 ```
 
 ## Conceptos aplicados
@@ -72,9 +74,69 @@ kubectl port-forward -n monitoreo svc/grafana 3000:80
 # o directamente http://<IP-del-nodo>:30300
 
 # 4. Actualización sin cortes y rollback
-kubectl set image deployment/grafana grafana=grafana/grafana:13.4.0 -n monitoreo
-kubectl annotate deployment/grafana -n monitoreo kubernetes.io/change-cause="Actualización a 13.4.0" --overwrite
+kubectl patch deployment grafana -n monitoreo --patch-file cambios/tema-claro.yaml
 kubectl rollout status deployment/grafana -n monitoreo
 kubectl rollout history deployment/grafana -n monitoreo
 kubectl rollout undo deployment/grafana -n monitoreo
 ```
+
+> **Recursos:** Grafana 13 usa unos 410 MiB de memoria al arrancar. Con un límite
+> de 256 MiB los Pods terminaban en `OOMKilled`, por eso el límite es de **512 MiB**
+> (petición de 192 MiB).
+
+---
+
+## Evidencias de la ejecución
+
+Clúster local **k3s v1.35** (Colima), **Grafana 13.3.3**. Todas las capturas están en
+[`docs/capturas/`](docs/capturas/) y son la salida real de los comandos.
+
+### 1. ReplicaSet
+
+| Prueba | Resultado | Captura |
+|---|---|---|
+| Crear el ReplicaSet | 3 Pods `grafana-rs-*` en ejecución | [02](docs/capturas/02-replicaset-aplicar.png), [03](docs/capturas/03-replicaset-pods.png) |
+| Eliminar un Pod | El ReplicaSet crea uno nuevo al instante (`SuccessfulCreate`) | [04](docs/capturas/04-replicaset-autorreparacion.png) |
+| Escalar a 5 | `kubectl scale` crea 2 Pods más | [05](docs/capturas/05-replicaset-escalar.png) |
+| Cambiar el template | El template cambia, pero **los Pods existentes no**: el ReplicaSet no hace actualizaciones | [06](docs/capturas/06-replicaset-limite.png) |
+
+| Autorreparación | Límite del ReplicaSet |
+|---|---|
+| ![](docs/capturas/04-replicaset-autorreparacion.png) | ![](docs/capturas/06-replicaset-limite.png) |
+
+### 2. Deployment y exposición
+
+El Deployment crea su propio ReplicaSet (`grafana-<hash>`) con 3 Pods; el Service
+NodePort publica Grafana en el puerto **30300** ([08](docs/capturas/08-deployment-aplicar.png),
+[09](docs/capturas/09-deployment-recursos.png), [10](docs/capturas/10-acceso-nodeport.png)).
+
+![Recursos del Deployment](docs/capturas/09-deployment-recursos.png)
+
+| Inicio de sesión | Dashboard cargado por provisioning |
+|---|---|
+| ![](docs/capturas/11-grafana-login.png) | ![](docs/capturas/12-grafana-dashboard.png) |
+
+La fuente de datos **TestData** y el dashboard *Demo - Grafana en Kubernetes* se
+cargan solos desde los ConfigMaps ([13](docs/capturas/13-grafana-datasource.png)).
+Los valores del dashboard son datos de prueba generados por TestData.
+
+### 3. RollingUpdate, historial y rollback
+
+| Paso | Qué pasó | Captura |
+|---|---|---|
+| Parche `cambios/tema-claro.yaml` | Pods reemplazados de uno en uno, sin bajar de 3 disponibles | [14](docs/capturas/14-rolling-update.png) |
+| Después del cambio | ReplicaSet nuevo con 3 Pods y el anterior en 0; historial con 2 revisiones | [15](docs/capturas/15-replicasets-historial.png), [16](docs/capturas/16-grafana-tema-claro.png) |
+| `kubectl rollout undo` | El ReplicaSet original vuelve a 3 Pods; la revisión 1 pasa a ser la 3 | [17](docs/capturas/17-rollback.png), [18](docs/capturas/18-rollback-historial.png), [20](docs/capturas/20-grafana-tras-rollback.png) |
+| Eliminar un Pod del Deployment | Su ReplicaSet lo repone | [19](docs/capturas/19-deployment-autorreparacion.png) |
+
+![Historial](docs/capturas/15-replicasets-historial.png)
+
+| Antes (revisión 1, oscuro) | Después del RollingUpdate (revisión 2, claro) |
+|---|---|
+| ![](docs/capturas/12-grafana-dashboard.png) | ![](docs/capturas/16-grafana-tema-claro.png) |
+
+## Conclusiones
+
+- El **ReplicaSet** garantiza la cantidad de Pods (autorreparación y escalado), pero no sabe actualizar.
+- El **Deployment** agrega lo que falta para producción: RollingUpdate sin cortes, historial y rollback.
+- El **Service NodePort** expone la plataforma fuera del clúster en un puerto fijo.

@@ -1,0 +1,14 @@
+# Cambio de configuración para demostrar el RollingUpdate del Deployment:
+# tema claro por defecto y su motivo en el historial (change-cause).
+#   kubectl patch deployment grafana -n monitoreo --patch-file cambios/tema-claro.yaml
+metadata:
+  annotations:
+    kubernetes.io/change-cause: "Tema claro por defecto (GF_USERS_DEFAULT_THEME=light)"
+spec:
+  template:
+    spec:
+      containers:
+        - name: grafana
+          env:
+            - name: GF_USERS_DEFAULT_THEME
+              value: light

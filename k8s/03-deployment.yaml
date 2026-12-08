@@ -43,8 +43,8 @@ spec:
             - name: GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH
               value: /var/lib/grafana/dashboards/demo.json
           resources:
-            requests: {cpu: 50m, memory: 96Mi}
-            limits: {cpu: 500m, memory: 256Mi}
+            requests: {cpu: 50m, memory: 192Mi}
+            limits: {cpu: 500m, memory: 512Mi}
           readinessProbe:
             httpGet: {path: /api/health, port: http}
             initialDelaySeconds: 10
